@@ -172,3 +172,177 @@ if (categoriaAgenda) {
   categoriaAgenda.onchange = vista.onchange = filtrar;
   filtrar();
 }
+
+const nextFactBtn = document.getElementById("next-fact");
+if (nextFactBtn) {
+  const facts = [
+    {
+      stat: "2,700 L",
+      title: "El agua invisible de una sola playera de algodón",
+      body: "Equivale aproximadamente al agua que bebe una persona durante 2 años y medio. Cuidar y alargar la vida útil de tu ropa ahorra más agua que duchas cortas durante meses.",
+      tag: "Tema: Huella hídrica",
+    },
+    {
+      stat: "−4 °C",
+      title: "Aire acondicionado natural bajo la copa de un árbol",
+      body: "Las áreas verdes urbanas pueden reducir entre 2 °C y 4 °C la temperatura del suelo y edificios cercanos gracias a la sombra y la evapotranspiración.",
+      tag: "Tema: Islas de calor",
+    },
+    {
+      stat: "95 %",
+      title: "Energía que ahorra reciclar una lata de aluminio",
+      body: "Fabricar una lata a partir de aluminio reciclado consume 95% menos energía que extraer y procesar bauxita nueva. Una lata puede volver a las tiendas en ~60 días.",
+      tag: "Tema: Economía circular",
+    },
+    {
+      stat: "1 gota/s",
+      title: "Un grifo goteando desperdicia hasta 30 litros al día",
+      body: "Una fuga pequeña casi imperceptible suma más de 10,000 litros al año: suficiente para llenar más de 50 tinacos domésticos pequeños.",
+      tag: "Tema: Uso del agua",
+    },
+  ];
+  let factIdx = 0;
+  nextFactBtn.addEventListener("click", () => {
+    factIdx = (factIdx + 1) % facts.length;
+    const f = facts[factIdx];
+    document.getElementById("fact-counter").textContent = `${factIdx + 1} / ${facts.length}`;
+    document.getElementById("fact-stat").textContent = f.stat;
+    document.getElementById("dato-titulo").textContent = f.title;
+    document.getElementById("fact-body").textContent = f.body;
+    document.getElementById("fact-tag").textContent = f.tag;
+  });
+}
+
+const objetoBtns = [...document.querySelectorAll("[data-objeto]")];
+if (objetoBtns.length) {
+  const objetos = {
+    botella: {
+      title: "Una botella de plástico tarda hasta 450 años en fragmentarse",
+      desc: "En realidad no desaparece: se convierte en microplásticos que terminan en suelos y ríos. Usar termo reutilizable durante un semestre evita más de 90 envases desechables.",
+      metric: "450 años",
+      label: "en el ambiente",
+    },
+    cafe: {
+      title: "El vaso desechable combina papel y plástico difícil de separar",
+      desc: "Aunque parece solo cartón, su recubrimiento plástico interior impide reciclarlo como papel normal. Llevar taza o termo elimina ese residuo al instante.",
+      metric: "20 min",
+      label: "de uso promedio",
+    },
+    arbol: {
+      title: "Un árbol maduro puede absorber alrededor de 22 kg de CO₂ al año",
+      desc: "Además de capturar carbono, filtra partículas suspendidas en el aire, retiene agua de lluvia en el suelo y da refugio a polinizadores urbanos.",
+      metric: "22 kg/año",
+      label: "de CO₂ capturado",
+    },
+    nube: {
+      title: "El almacenamiento en la nube también consume electricidad y agua",
+      desc: "Los centros de datos funcionan 24/7 y necesitan sistemas de enfriamiento. Borrar archivos duplicados, spam y copias innecesarias reduce la carga energética.",
+      metric: "24/7",
+      label: "centros de datos",
+    },
+  };
+  objetoBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      objetoBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      const o = objetos[btn.dataset.objeto];
+      document.getElementById("objeto-titulo").textContent = o.title;
+      document.getElementById("objeto-desc").textContent = o.desc;
+      document.getElementById("objeto-metrica").textContent = o.metric;
+      document.getElementById("objeto-etiqueta").textContent = o.label;
+    });
+  });
+}
+
+const carrerasDataEl = document.getElementById("carreras-por-facultad");
+const facultadSelect = document.getElementById("facultad");
+const carreraSelect = document.getElementById("carrera");
+if (carrerasDataEl && facultadSelect && carreraSelect) {
+  const carrerasPorFacultad = JSON.parse(carrerasDataEl.textContent || "{}");
+  const actualizarCarreras = (preservar = false) => {
+    const facultad = facultadSelect.value;
+    const lista = carrerasPorFacultad[facultad] || [];
+    const previa = preservar ? (carreraSelect.dataset.carreraSeleccionada || carreraSelect.value) : "";
+    carreraSelect.innerHTML = "";
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = lista.length ? "Selecciona tu carrera" : "Selecciona primero una facultad";
+    carreraSelect.appendChild(placeholder);
+    for (const carrera of lista) {
+      const opcion = document.createElement("option");
+      opcion.value = carrera;
+      opcion.textContent = carrera;
+      if (carrera === previa) opcion.selected = true;
+      carreraSelect.appendChild(opcion);
+    }
+    carreraSelect.disabled = lista.length === 0;
+  };
+  facultadSelect.addEventListener("change", () => actualizarCarreras(false));
+  actualizarCarreras(true);
+}
+
+const miniRetoForm = document.querySelector("[data-mini-reto]");
+if (miniRetoForm) {
+  const preguntas = [...miniRetoForm.querySelectorAll("[data-mini-pregunta]")];
+  const avanceBox = miniRetoForm.querySelector("[data-mini-avance]");
+  const barra = avanceBox.querySelector("progress");
+  const textoPaso = avanceBox.querySelector("[data-mini-paso]");
+  const textoPuntos = avanceBox.querySelector("[data-mini-puntos]");
+  const btnSiguiente = miniRetoForm.querySelector("[data-mini-siguiente]");
+  const btnEnviar = miniRetoForm.querySelector("[data-mini-enviar]");
+  let paso = 0;
+  let puntos = 0;
+  let respondidas = 0;
+
+  const mostrarPregunta = () => {
+    preguntas.forEach((fs, idx) => {
+      fs.hidden = idx !== paso;
+    });
+    textoPaso.textContent = `Pregunta ${paso + 1} de ${preguntas.length}`;
+    const yaRespondida = preguntas[paso].dataset.respondida === "1";
+    const esUltima = paso === preguntas.length - 1;
+    btnSiguiente.hidden = esUltima || !yaRespondida;
+    btnEnviar.hidden = !(esUltima && yaRespondida);
+  };
+
+  preguntas.forEach((fs) => {
+    const correcta = fs.dataset.correcta;
+    const feedback = fs.querySelector(".mini-reto-feedback");
+    const opciones = [...fs.querySelectorAll(".opcion")];
+    const textoCorrecto = opciones[Number(correcta)].querySelector("span").textContent;
+
+    fs.addEventListener("change", (ev) => {
+      if (fs.dataset.respondida === "1") return;
+      fs.dataset.respondida = "1";
+      respondidas += 1;
+      barra.value = respondidas;
+
+      const elegida = ev.target.value;
+      const labelElegido = ev.target.closest(".opcion");
+      const labelCorrecto = opciones[Number(correcta)];
+      labelCorrecto.classList.add("opcion-correcta");
+
+      if (elegida === correcta) {
+        puntos += 2;
+        feedback.textContent = "✓ ¡Correcto! +2 puntos para tu facultad.";
+        feedback.className = "mini-reto-feedback es-correcta";
+      } else {
+        labelElegido.classList.add("opcion-incorrecta");
+        feedback.textContent = `✕ No era esa. Respuesta correcta: «${textoCorrecto}».`;
+        feedback.className = "mini-reto-feedback es-incorrecta";
+      }
+      feedback.hidden = false;
+      textoPuntos.textContent = `${puntos} pts acumulados`;
+      mostrarPregunta();
+    });
+  });
+
+  btnSiguiente.addEventListener("click", () => {
+    if (paso < preguntas.length - 1) {
+      paso += 1;
+      mostrarPregunta();
+    }
+  });
+
+  avanceBox.hidden = false;
+  mostrarPregunta();
+}

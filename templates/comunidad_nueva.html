@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titulo %}Agregar publicación{% endblock %}
+{% block contenido %}
+<header class="intro">
+  <p class="etiqueta">COMUNIDAD JAGUARVERDE</p>
+  <h1>Agregar publicación</h1>
+  {% if admin_activo %}
+    <p>Tu publicación se mostrará directamente en Comunidad como Administración.</p>
+  {% else %}
+    <p>Publicando como <strong>{{ estudiante.nombre }}</strong> ({{ estudiante.facultad }}). Un administrador revisará tu publicación antes de hacerla visible.</p>
+  {% endif %}
+</header>
+
+<section class="panel editor-muro">
+  {% if error %}<p class="aviso error" role="alert">{{ error }}</p>{% endif %}
+  <form class="formulario formulario-muro" method="post">
+    <input type="hidden" name="token_formulario" value="{{ token_formulario }}">
+    <input type="hidden" name="tipo" value="Mensaje">
+    <label for="titulo">Título</label>
+    <input id="titulo" name="titulo" minlength="3" maxlength="90" required value="{{ datos.get('titulo', '') }}" placeholder="Ej. Punto de acopio de tapitas en el edificio central">
+    <label for="mensaje">Mensaje</label>
+    <textarea id="mensaje" name="mensaje" rows="5" minlength="5" maxlength="500" required placeholder="Comparte tu aviso, idea, iniciativa o mensaje ambiental para la comunidad.">{{ datos.get('mensaje', '') }}</textarea>
+    <div class="cierre-acciones">
+      <button class="boton" type="submit">{% if admin_activo %}Publicar ahora{% else %}Enviar para aprobación{% endif %}</button>
+      <a class="boton boton-secundario" href="{{ url_for('comunidad') }}">Cancelar</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

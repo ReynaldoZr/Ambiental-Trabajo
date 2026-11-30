@@ -4,65 +4,85 @@
 <header class="intro">
   <p class="etiqueta">CAMPAÑA JAGUARVERDE</p>
   <h1>Pequeñas acciones, campus más cuidado</h1>
-  <p>Retos cortos durante el semestre, actividades ambientales ocasionales y un resumen claro de lo que la comunidad reportó.</p>
 </header>
 
-<section class="panel resumen-semestre" aria-labelledby="resumen-titulo">
+<section class="panel explicacion-campana" aria-labelledby="explicacion-titulo">
+  <p class="etiqueta">¿EN QUÉ CONSISTE?</p>
+  <h2 id="explicacion-titulo">Una competencia ambiental por facultades durante el semestre</h2>
+  <p>La campaña reúne retos ambientales breves y actividades en el campus para promover el cuidado del agua, la energía y los residuos. Cada participación suma puntos para tu facultad o unidad académica; al cierre del periodo, la unidad con mayor puntaje gana la <strong>Copa JaguarVerde</strong>.</p>
+</section>
+
+<section class="panel resumen-semestre" aria-labelledby="comparacion-titulo">
   <div class="resumen-cabeza">
     <div>
-      <p class="etiqueta">DATOS GUARDADOS EN ESTA DEMOSTRACIÓN</p>
-      <h2 id="resumen-titulo">Resumen del semestre</h2>
+      <p class="etiqueta">COMPARACIÓN ENTRE FACULTADES</p>
+      <h2 id="comparacion-titulo">¿Qué facultad va ganando en {{ periodo.etiqueta|lower }}?</h2>
     </div>
     <form method="get" class="selector-periodo">
       <label for="periodo">Periodo</label>
-      <select id="periodo" name="periodo">
+      <select id="periodo" name="periodo" onchange="this.form.submit()">
         {% for opcion in periodos %}
           <option value="{{ opcion.id }}" {% if opcion.id == periodo.id %}selected{% endif %}>{{ opcion.etiqueta }}</option>
         {% endfor %}
       </select>
-      <button class="boton" type="submit">Ver resumen</button>
     </form>
   </div>
-  <p class="nota">{{ periodo.etiqueta }} · No se estiman litros ni energía ahorrados; se muestran únicamente registros de la aplicación.</p>
-  {% if resumen.puntos %}
-    <div class="resultado-copa"><span aria-hidden="true">🏆</span><div><strong>{% if periodo.id == periodo_actual %}Unidad al frente{% else %}Líder del semestre{% endif %}: {{ resumen.puntos[0].facultad }}</strong><p>{{ resumen.puntos[0].puntos }} puntos · {% if periodo.id == periodo_actual %}La Copa se define al cierre del periodo.{% else %}Resultado del periodo seleccionado.{% endif %}</p></div></div>
+
+  {% if resumen.max_puntos > 0 %}
+    <div class="resultado-copa">
+      <span aria-hidden="true">🏆</span>
+      <div>
+        <strong>{% if periodo.id == periodo_actual %}Líder actual{% else %}Ganador del periodo{% endif %}: {{ resumen.comparacion[0].facultad }}</strong>
+        <p>{{ '%g'|format(resumen.comparacion[0].puntos) }} puntos acumulados ({{ resumen.comparacion[0].participaciones }} {{ 'participación' if resumen.comparacion[0].participaciones == 1 else 'participaciones' }}).</p>
+      </div>
+    </div>
+  {% else %}
+    <p class="nota">{{ periodo.etiqueta }} · Aún no se han registrado puntos en este periodo. Todas las facultades comienzan en 0 puntos.</p>
   {% endif %}
+
+  <ol class="comparacion-facultades">
+    {% for fila in resumen.comparacion %}
+      <li class="fila-facultad {% if loop.first and fila.puntos > 0 %}lider-facultad{% endif %}">
+        <div class="fila-facultad-cabeza">
+          <span><span class="puesto">{{ loop.index }}</span> <strong>{{ fila.facultad }}</strong></span>
+          <span class="fila-facultad-pts">{{ '%g'|format(fila.puntos) }} pts · <small>{{ fila.participaciones }} {{ 'acción' if fila.participaciones == 1 else 'acciones' }}</small></span>
+        </div>
+        <div class="barra-fondo"><span style="width: {{ fila.porcentaje }}%"></span></div>
+      </li>
+    {% endfor %}
+  </ol>
+
+  <div class="resultado-copa">
+    <span aria-hidden="true">🌱</span>
+    <div>
+      {% if resumen.estudiante_lider %}
+        <strong>Estudiante con más aportaciones ecológicas: {{ resumen.estudiante_lider.nombre }}</strong>
+        <p>{{ resumen.estudiante_lider.facultad }} · {{ resumen.estudiante_lider.carrera }} · {{ resumen.estudiante_lider.aportaciones }} {{ 'aportación' if resumen.estudiante_lider.aportaciones == 1 else 'aportaciones' }}{% if resumen.estudiante_lider.puntos %} ({{ resumen.estudiante_lider.puntos }} pts){% endif %}.</p>
+      {% else %}
+        <strong>Estudiante con más aportaciones ecológicas</strong>
+        <p>Aún no hay aportaciones estudiantiles registradas en {{ periodo.etiqueta|lower }}.</p>
+      {% endif %}
+    </div>
+  </div>
+
   <div class="metricas">
     <div><strong>{{ resumen.total_reportes }}</strong><span>reportes recibidos</span></div>
     <div><strong>{{ resumen.estados.get('Resuelto', 0) }}</strong><span>resueltos</span></div>
     <div><strong>{{ resumen.estados.get('En proceso', 0) }}</strong><span>en proceso</span></div>
     <div><strong>{{ resumen.estados.get('Pendiente', 0) }}</strong><span>pendientes</span></div>
-        <div><strong>{{ resumen.participacion.envios }}</strong><span>acciones: reto y encuesta</span></div>
-    <div><strong>{{ resumen.participacion.puntos }}</strong><span>puntos acumulados</span></div>
-  </div>
-  <div class="columnas resumen-detalle">
-    <div>
-      <h3>Temas de los reportes</h3>
-      {% if resumen.categorias %}
-        <ul class="lista-simple">{% for fila in resumen.categorias %}<li><span>{{ fila.categoria }}</span><strong>{{ fila.cantidad }}</strong></li>{% endfor %}</ul>
-      {% else %}<p class="vacio">Aún no hay reportes en este periodo.</p>{% endif %}
-    </div>
-    <div>
-      <h3>Puntos por unidad académica</h3>
-      {% if resumen.puntos %}
-        <ol class="lista-puntos">{% for fila in resumen.puntos %}<li><span class="puesto">{{ loop.index }}</span><span>{{ fila.facultad }}</span><strong>{{ fila.puntos }} pts</strong></li>{% endfor %}</ol>
-      {% else %}<p class="vacio">Aún no hay retos completados en este periodo.</p>{% endif %}
-    </div>
+    <div><strong>{{ resumen.participacion.envios }}</strong><span>participaciones</span></div>
+    <div><strong>{{ '%g'|format(resumen.participacion.puntos) }}</strong><span>puntos totales</span></div>
   </div>
 </section>
 
-<section class="plan-anual">
-  <p class="etiqueta">PROPUESTA PARA ORGANIZARLO SIN CARGAR A LA UAM</p>
-  <h2>Una campaña sencilla durante el año</h2>
-  <div class="pasos-campana">
-    <article class="panel"><span class="numero-paso">01</span><h3>Cada semana · en línea</h3><p>JaguarVerde cambia un reto de tres preguntas sobre agua, energía o residuos. La publicación es automática; no requiere organizar una actividad presencial semanal.</p></article>
-    <article class="panel"><span class="numero-paso">02</span><h3>Una actividad por semestre</h3><p>La facultad anfitriona puede sumar un puesto con QR, una búsqueda de buenas prácticas o una mini auditoría voluntaria a una feria o jornada que ya exista en el calendario UAM.</p></article>
-    <article class="panel"><span class="numero-paso">03</span><h3>Copa JaguarVerde</h3><p>La unidad con más puntos recibe insignia digital, reconocimiento en el Muro y espacio para presentar su idea en el encuentro de cierre. Un kit reutilizable o una planta sería opcional y requiere aprobación de la UAM.</p></article>
+<section class="cierre-inicio" aria-label="Mini reto diario">
+  <div>
+    <p class="etiqueta">MINI RETO ECOLÓGICO DIARIO</p>
+    <h2>¿Listo para sumar puntos para tu facultad?</h2>
+    <p>Responde 5 preguntas ecológicas que cambian cada día y suma 2 puntos por cada respuesta correcta.</p>
   </div>
-  <div class="panel sugerencia-evento">
-    <h3>Encuentro final: Ruta JaguarVerde</h3>
-    <p>En 45 minutos y junto a una feria UAM existente, la comunidad ve el marcador final, reconoce al equipo ganador y comparte la idea ambiental más útil. La actividad no requiere una organización semanal.</p>
-    <p class="nota">El calendario académico, el lugar y la persona que recibiría los reportes se confirman con la universidad antes de anunciar una fecha.</p>
+  <div class="cierre-acciones">
+    <a class="boton claro" href="{{ url_for('mini_reto_campana') }}">Apoya a tu facultad →</a>
   </div>
 </section>
 {% endblock %}

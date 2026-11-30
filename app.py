@@ -14,7 +14,9 @@ from flask import (
 from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from campana import FACULTADES, obtener_reto_actual
+from campana import (
+    CARRERAS_POR_FACULTAD, FACULTADES, obtener_mini_reto_diario, obtener_reto_actual,
+)
 from comunidad import (
     EJEMPLOS_REPORTE, ENCUESTAS_SEMANALES, MENSAJES_DIARIOS, TIPOS_PUBLICACION,
 )
@@ -196,29 +198,40 @@ def crear_app(ruta_db=None):
         if request.method == "POST":
             datos = {
                 "nombre": request.form.get("nombre", "").strip(),
+                "cif": request.form.get("cif", "").strip().upper(),
                 "facultad": request.form.get("facultad", ""),
                 "carrera": request.form.get("carrera", "").strip(),
             }
             if not 2 <= len(datos["nombre"]) <= 100:
                 error = "Escribe tu nombre completo (de 2 a 100 caracteres)."
+            elif not re.fullmatch(r"[A-Z0-9-]{4,30}", datos["cif"]):
+                error = "Escribe un CIF válido (de 4 a 30 letras o números)."
             elif datos["facultad"] not in FACULTADES:
                 error = "Selecciona una facultad o unidad académica válida."
-            elif not 2 <= len(datos["carrera"]) <= 100:
-                error = "Escribe tu carrera (de 2 a 100 caracteres)."
+            elif datos["carrera"] not in CARRERAS_POR_FACULTAD.get(datos["facultad"], ()):
+                error = "Selecciona una carrera válida de la facultad elegida."
             else:
                 db = obtener_db()
-                with db:
-                    creado = db.execute(
-                        "INSERT INTO estudiante (nombre, facultad, carrera) VALUES (?, ?, ?)",
-                        (datos["nombre"], datos["facultad"], datos["carrera"]),
-                    )
-                estudiante_id = creado.lastrowid
-                session.clear()
-                session["estudiante_id"] = estudiante_id
-                session.permanent = True
-                flash("Ya puedes participar y consultar tus propios reportes.", "exito")
-                return redirect(siguiente)
+                existente = db.execute(
+                    "SELECT id FROM estudiante WHERE cif = ?",
+                    (datos["cif"],),
+                ).fetchone()
+                if existente:
+                    error = "Este CIF ya está registrado. No se permiten múltiples registros de la misma persona."
+                else:
+                    with db:
+                        creado = db.execute(
+                            "INSERT INTO estudiante (nombre, cif, facultad, carrera) VALUES (?, ?, ?, ?)",
+                            (datos["nombre"], datos["cif"], datos["facultad"], datos["carrera"]),
+                        )
+                    estudiante_id = creado.lastrowid
+                    session.clear()
+                    session["estudiante_id"] = estudiante_id
+                    session.permanent = True
+                    flash("Ya puedes participar y consultar tus propios reportes.", "exito")
+                    return redirect(siguiente)
         return render_template("entrada_estudiante.html", facultades=FACULTADES,
+                               carreras_por_facultad=CARRERAS_POR_FACULTAD,
                                datos=datos, error=error, siguiente=siguiente), (400 if error else 200)
 
     @app.post("/estudiantes/salir")
@@ -262,6 +275,50 @@ def crear_app(ruta_db=None):
                                    f"{date.today().year}-{1 if date.today().month <= 6 else 2}"
                                )["id"])
 
+    @app.route("/campana/mini-reto", methods=["GET", "POST"])
+    def mini_reto_campana():
+        estudiante = estudiante_actual()
+        if not estudiante:
+            flash("Regístrate como estudiante para apoyar a tu facultad.", "aviso")
+            return redirect(url_for("entrada_estudiante", siguiente="/campana/mini-reto"))
+        reto = obtener_mini_reto_diario()
+        db = obtener_db()
+        intento = db.execute(
+            "SELECT aciertos, puntos FROM participacion_reto WHERE reto = ? AND participante = ?",
+            (reto["id"], str(estudiante["id"])),
+        ).fetchone()
+        error = None
+        datos = {}
+        if request.method == "POST" and not intento:
+            preguntas = reto["preguntas"]
+            datos = {f"respuesta_{i}": request.form.get(f"respuesta_{i}", "") for i in range(len(preguntas))}
+            respuestas = [datos[f"respuesta_{i}"] for i in range(len(preguntas))]
+            if any(r not in ("0", "1", "2") for r in respuestas):
+                error = "Responde las 5 preguntas antes de enviar."
+            else:
+                aciertos = sum(int(r) == q[2] for r, q in zip(respuestas, preguntas))
+                puntos = aciertos * 2
+                with db:
+                    guardado = db.execute(
+                        """INSERT OR IGNORE INTO participacion_reto
+                           (reto, participante, facultad, aciertos, puntos, estudiante_id)
+                           VALUES (?, ?, ?, ?, ?, ?)""",
+                        (reto["id"], str(estudiante["id"]), estudiante["facultad"],
+                         aciertos, puntos, estudiante["id"]),
+                    )
+                if guardado.rowcount:
+                    flash(
+                        f"¡Mini reto completado! Acertaste {aciertos} de 5 y sumaste {puntos:g} puntos para {estudiante['facultad']}.",
+                        "exito",
+                    )
+                else:
+                    flash("Ya participaste en el mini reto de hoy.", "aviso")
+                return redirect(url_for("campana"))
+        return render_template(
+            "campana_mini_reto.html", reto=reto, intento=intento,
+            estudiante=estudiante, error=error, datos=datos,
+        ), (400 if error else 200)
+
     @app.post("/elegir-mision")
     def elegir_mision():
         persona = estudiante_actual()
@@ -284,38 +341,64 @@ def crear_app(ruta_db=None):
     def comunidad():
         db = obtener_db()
         hoy = date.today().isoformat()
-        estudiante = estudiante_actual()
-        mensaje_diario = obtener_mensaje_bienvenida(db)
         publicaciones = db.execute(
             """SELECT * FROM publicacion
-               WHERE activa = 1 AND tipo IN ('Aviso', 'Desafío') AND fecha_publicacion <= ?
-               ORDER BY fecha_publicacion DESC, id DESC LIMIT 12""",
+               WHERE activa = 1 AND estado = 'Aprobada' AND tipo = 'Mensaje' AND fecha_publicacion <= ?
+               ORDER BY fecha_publicacion DESC, id DESC""",
             (hoy,),
         ).fetchall()
-        eventos = obtener_eventos(db)
-        tema = obtener_reto_actual()
-        clasificacion = obtener_clasificacion(db, tema["id"])
-        encuesta = encuesta_actual(tema)
-        voto = None
-        insignias = []
-        puntos_personales = 0
-        if estudiante:
-            voto = db.execute(
-                "SELECT opcion FROM participacion_encuesta WHERE encuesta = ? AND estudiante_id = ?",
-                (tema["id"], estudiante["id"]),
-            ).fetchone()
-            insignias = obtener_insignias(db, estudiante["id"])
-            puntos_personales = obtener_puntos_personales(db, estudiante["id"], tema["id"])
-        resultados_encuesta = obtener_resultados_encuesta(db, tema["id"], encuesta["opciones"])
-        clasificacion_semestre = obtener_clasificacion_semestre(db)
+        return render_template("comunidad.html", publicaciones=publicaciones)
+
+    @app.route("/comunidad/nueva", methods=["GET", "POST"])
+    def nueva_publicacion_comunidad():
+        estudiante = estudiante_actual()
+        es_admin = bool(session.get("es_administrador"))
+        if not estudiante and not es_admin:
+            flash("Regístrate en la página antes de agregar una publicación.", "aviso")
+            return redirect(url_for("entrada_estudiante", siguiente="/comunidad/nueva"))
+
+        tipos_comunidad = ("Mensaje",)
+        error = None
+        datos = {}
+        if request.method == "POST":
+            datos = {
+                "tipo": request.form.get("tipo", "Mensaje"),
+                "titulo": request.form.get("titulo", "").strip(),
+                "mensaje": request.form.get("mensaje", "").strip(),
+            }
+            if datos["tipo"] not in tipos_comunidad:
+                error = "Tipo de publicación inválido."
+            elif not 3 <= len(datos["titulo"]) <= 90:
+                error = "Escribe un título de 3 a 90 caracteres."
+            elif not 5 <= len(datos["mensaje"]) <= 500:
+                error = "Escribe un mensaje de 5 a 500 caracteres."
+            else:
+                hoy = date.today().isoformat()
+                db = obtener_db()
+                with db:
+                    if es_admin:
+                        db.execute(
+                            """INSERT INTO publicacion
+                               (tipo, titulo, mensaje, fecha_publicacion, activa, autor_nombre, estado)
+                               VALUES (?, ?, ?, ?, 1, 'Administración', 'Aprobada')""",
+                            (datos["tipo"], datos["titulo"], datos["mensaje"], hoy),
+                        )
+                    else:
+                        db.execute(
+                            """INSERT INTO publicacion
+                               (tipo, titulo, mensaje, fecha_publicacion, activa, autor_nombre, estudiante_id, estado)
+                               VALUES (?, ?, ?, ?, 0, ?, ?, 'Pendiente')""",
+                            (datos["tipo"], datos["titulo"], datos["mensaje"], hoy,
+                             estudiante["nombre"], estudiante["id"]),
+                        )
+                if es_admin:
+                    flash("Publicación agregada a Comunidad.", "exito")
+                else:
+                    flash("Tu publicación fue enviada. Aparecerá en Comunidad cuando un administrador la apruebe.", "exito")
+                return redirect(url_for("comunidad"))
         return render_template(
-            "comunidad.html", mensaje_diario=mensaje_diario,
-            publicaciones=publicaciones, eventos=eventos,
-            tema=tema, clasificacion=clasificacion, encuesta=encuesta,
-            voto=voto, resultados_encuesta=resultados_encuesta,
-            insignias=insignias, puntos_personales=puntos_personales,
-            clasificacion_semestre=clasificacion_semestre,
-        )
+            "comunidad_nueva.html", tipos=tipos_comunidad, datos=datos, error=error,
+        ), (400 if error else 200)
 
     @app.route("/reportes", methods=["GET", "POST"])
     def reportes():
@@ -358,7 +441,7 @@ def crear_app(ruta_db=None):
     @solo_administracion
     def administracion():
         estudiantes = obtener_db().execute(
-            "SELECT id, nombre, facultad, carrera, creado FROM estudiante ORDER BY nombre COLLATE NOCASE"
+            "SELECT id, nombre, cif, facultad, carrera, creado FROM estudiante ORDER BY nombre COLLATE NOCASE"
         ).fetchall()
         return render_template("administracion.html", reportes=listar_reportes(),
                                estados=ESTADOS, estudiantes=estudiantes)
@@ -414,14 +497,46 @@ def crear_app(ruta_db=None):
                     )
                 flash("Publicado en el Muro JaguarVerde.", "exito")
                 return redirect(url_for("administrar_muro"))
-        publicaciones = obtener_db().execute(
-            "SELECT * FROM publicacion ORDER BY activa DESC, fecha_publicacion DESC, id DESC"
+        db = obtener_db()
+        pendientes = db.execute(
+            "SELECT * FROM publicacion WHERE estado = 'Pendiente' ORDER BY id DESC"
+        ).fetchall()
+        publicaciones = db.execute(
+            "SELECT * FROM publicacion WHERE estado != 'Pendiente' ORDER BY activa DESC, fecha_publicacion DESC, id DESC"
         ).fetchall()
         return render_template(
-            "administracion_muro.html", publicaciones=publicaciones,
+            "administracion_muro.html", pendientes=pendientes, publicaciones=publicaciones,
             tipos=TIPOS_PUBLICACION, fecha_hoy=date.today().isoformat(),
             datos=datos, error=error,
         ), (400 if error else 200)
+
+    @app.post("/administracion/muro/<int:publicacion_id>/aprobar")
+    @solo_administracion
+    def aprobar_publicacion(publicacion_id):
+        db = obtener_db()
+        with db:
+            cambio = db.execute(
+                "UPDATE publicacion SET estado = 'Aprobada', activa = 1 WHERE id = ?",
+                (publicacion_id,),
+            )
+            if cambio.rowcount == 0:
+                abort(404)
+        flash("Publicación aprobada y visible en Comunidad.", "exito")
+        return redirect(url_for("administrar_muro"))
+
+    @app.post("/administracion/muro/<int:publicacion_id>/rechazar")
+    @solo_administracion
+    def rechazar_publicacion(publicacion_id):
+        db = obtener_db()
+        with db:
+            cambio = db.execute(
+                "UPDATE publicacion SET estado = 'Rechazada', activa = 0 WHERE id = ?",
+                (publicacion_id,),
+            )
+            if cambio.rowcount == 0:
+                abort(404)
+        flash("Publicación rechazada.", "aviso")
+        return redirect(url_for("administrar_muro"))
 
     @app.post("/administracion/muro/<int:publicacion_id>/alternar")
     @solo_administracion
@@ -497,7 +612,7 @@ def listar_reportes(estudiante_id=None):
 
 
 def destino_estudiante(valor):
-    return valor if valor in {"/", "/reportes", "/comunidad"} else "/"
+    return valor if valor in {"/", "/reportes", "/comunidad", "/comunidad/nueva", "/campana/mini-reto"} else "/"
 
 
 def fecha_valida(valor):
@@ -718,7 +833,8 @@ def periodo_desde_id(periodo_id):
     fin = f"{anio}-{'07-01' if semestre == 1 else '01-01'} 00:00:00"
     if semestre == 2:
         fin = f"{anio + 1}-01-01 00:00:00"
-    return {"id": periodo_id, "etiqueta": f"Semestre {semestre} · {anio}",
+    etiqueta_semestre = "Primer semestre" if semestre == 1 else "Segundo semestre"
+    return {"id": periodo_id, "etiqueta": f"{etiqueta_semestre} · {anio}",
             "inicio": inicio, "fin": fin}
 
 
@@ -772,8 +888,45 @@ def obtener_resumen_semestre(db, periodo):
         (desde, hasta, desde, hasta),
     ).fetchall()
     estados = {fila["estado"]: fila["cantidad"] for fila in reportes}
+    puntos_por_facultad = {fila["facultad"]: fila for fila in puntos}
+    comparacion = [
+        {
+            "facultad": facultad,
+            "puntos": puntos_por_facultad[facultad]["puntos"] if facultad in puntos_por_facultad else 0,
+            "participaciones": puntos_por_facultad[facultad]["participaciones"] if facultad in puntos_por_facultad else 0,
+        }
+        for facultad in FACULTADES
+    ]
+    comparacion.sort(key=lambda item: (-item["puntos"], item["facultad"].lower()))
+    max_puntos = max((item["puntos"] for item in comparacion), default=0)
+    for item in comparacion:
+        item["porcentaje"] = round(item["puntos"] * 100 / max_puntos) if max_puntos > 0 else 0
+    estudiante_lider = db.execute(
+        """SELECT e.id, e.nombre, e.facultad, e.carrera,
+                  COUNT(*) AS aportaciones, COALESCE(SUM(a.puntos), 0) AS puntos
+           FROM (
+             SELECT estudiante_id, puntos FROM participacion_reto
+               WHERE estudiante_id IS NOT NULL AND creado >= ? AND creado < ?
+             UNION ALL
+             SELECT estudiante_id, puntos FROM participacion_encuesta
+               WHERE estudiante_id IS NOT NULL AND creado >= ? AND creado < ?
+             UNION ALL
+             SELECT estudiante_id, 0 AS puntos FROM reporte
+               WHERE estudiante_id IS NOT NULL AND creado >= ? AND creado < ?
+             UNION ALL
+             SELECT estudiante_id, 0 AS puntos FROM publicacion
+               WHERE estudiante_id IS NOT NULL AND estado = 'Aprobada' AND creado >= ? AND creado < ?
+           ) AS a
+           JOIN estudiante e ON e.id = a.estudiante_id
+           GROUP BY e.id
+           ORDER BY aportaciones DESC, puntos DESC, e.nombre COLLATE NOCASE
+           LIMIT 1""",
+        (desde, hasta, desde, hasta, desde, hasta, desde, hasta),
+    ).fetchone()
     return {"total_reportes": sum(estados.values()), "estados": estados,
-            "categorias": categorias, "participacion": participacion, "puntos": puntos}
+            "categorias": categorias, "participacion": participacion, "puntos": puntos,
+            "comparacion": comparacion, "max_puntos": max_puntos,
+            "estudiante_lider": estudiante_lider}
 
 
 if __name__ == "__main__":

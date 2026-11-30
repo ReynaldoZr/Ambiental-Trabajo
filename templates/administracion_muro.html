@@ -37,20 +37,49 @@
     <button class="boton" type="submit">Publicar en el Muro</button>
   </form>
 </section>
+<section class="muro-seccion" aria-labelledby="pendientes-titulo">
+  <div class="seccion-cabeza"><div><p class="etiqueta">POR REVISAR</p><h2 id="pendientes-titulo">Publicaciones pendientes de aprobación</h2></div><span class="contador-admin">{{ pendientes|length }}</span></div>
+  {% if pendientes %}
+    <div class="tarjetas-muro">
+      {% for publicacion in pendientes %}
+        <article class="panel tarjeta-muro">
+          <div class="ficha-cabeza"><span class="etiqueta-tipo">{{ publicacion.tipo }}</span><span class="estado pendiente">Pendiente</span></div>
+          <h3>{{ publicacion.titulo }}</h3>
+          <p>{{ publicacion.mensaje }}</p>
+          <p class="meta">Enviado por <strong>{{ publicacion.autor_nombre or 'Estudiante' }}</strong> · {{ publicacion.fecha_publicacion }}</p>
+          <div class="cierre-acciones">
+            <form method="post" action="{{ url_for('aprobar_publicacion', publicacion_id=publicacion.id) }}">
+              <input type="hidden" name="token_formulario" value="{{ token_formulario }}">
+              <button class="boton" type="submit">Aprobar y publicar</button>
+            </form>
+            <form method="post" action="{{ url_for('rechazar_publicacion', publicacion_id=publicacion.id) }}">
+              <input type="hidden" name="token_formulario" value="{{ token_formulario }}">
+              <button class="boton boton-secundario" type="submit">Rechazar</button>
+            </form>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="vacio">No hay publicaciones de estudiantes pendientes por revisar.</p>
+  {% endif %}
+</section>
 <section class="muro-seccion" aria-labelledby="gestionar-publicaciones">
   <div class="seccion-cabeza"><div><p class="etiqueta">CONTENIDO GUARDADO</p><h2 id="gestionar-publicaciones">Publicaciones</h2></div><span class="contador-admin">{{ publicaciones|length }}</span></div>
   {% if publicaciones %}
     <div class="tarjetas-muro">
       {% for publicacion in publicaciones %}
         <article class="panel tarjeta-muro {% if not publicacion.activa %}tarjeta-archivada{% endif %}">
-          <div class="ficha-cabeza"><span class="etiqueta-tipo">{{ publicacion.tipo }}{% if publicacion.es_ejemplo %} · Muestra{% endif %}</span><span class="estado {{ 'resuelto' if publicacion.activa else 'pendiente' }}">{{ 'Visible' if publicacion.activa else 'Oculta' }}</span></div>
+          <div class="ficha-cabeza"><span class="etiqueta-tipo">{{ publicacion.tipo }}{% if publicacion.es_ejemplo %} · Muestra{% endif %}</span><span class="estado {{ 'resuelto' if publicacion.activa else 'pendiente' }}">{{ 'Visible' if publicacion.activa else ('Rechazada' if publicacion.estado == 'Rechazada' else 'Oculta') }}</span></div>
           <h3>{{ publicacion.titulo }}</h3><p>{{ publicacion.mensaje }}</p>
-          <p class="meta">Desde {{ publicacion.fecha_publicacion }}{% if publicacion.tipo == 'Evento' %} · {{ publicacion.fecha_evento }} · {{ publicacion.lugar }}{% endif %}</p>
+          <p class="meta">Por {{ publicacion.autor_nombre or 'Administración' }} · Desde {{ publicacion.fecha_publicacion }}{% if publicacion.tipo == 'Evento' %} · {{ publicacion.fecha_evento }} · {{ publicacion.lugar }}{% endif %}</p>
           {% if publicacion.premio %}<p class="premio-evento">Propuesta para el evento: {{ publicacion.premio }}</p>{% endif %}
+          {% if publicacion.estado != 'Rechazada' %}
           <form method="post" action="{{ url_for('alternar_publicacion', publicacion_id=publicacion.id) }}">
             <input type="hidden" name="token_formulario" value="{{ token_formulario }}">
             <button class="boton boton-secundario" type="submit">{{ 'Ocultar' if publicacion.activa else 'Volver a mostrar' }}</button>
           </form>
+          {% endif %}
         </article>
       {% endfor %}
     </div>

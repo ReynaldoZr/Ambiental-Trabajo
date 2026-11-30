@@ -12,10 +12,10 @@
   {% if estudiantes %}
     <div class="tabla-contenedor">
       <table>
-        <thead><tr><th>Nombre</th><th>Facultad</th><th>Carrera</th><th>Registro</th></tr></thead>
+        <thead><tr><th>Nombre</th><th>CIF</th><th>Facultad</th><th>Carrera</th><th>Registro</th></tr></thead>
         <tbody>
           {% for persona in estudiantes %}
-            <tr><td>{{ persona.nombre }}</td><td>{{ persona.facultad }}</td><td>{{ persona.carrera }}</td><td>{{ persona.creado[:10] }}</td></tr>
+            <tr><td>{{ persona.nombre }}</td><td>{{ persona.cif or '—' }}</td><td>{{ persona.facultad }}</td><td>{{ persona.carrera }}</td><td>{{ persona.creado[:10] }}</td></tr>
           {% endfor %}
         </tbody>
       </table>

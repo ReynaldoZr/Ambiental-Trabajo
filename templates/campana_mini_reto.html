@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block titulo %}Apoya a tu facultad · Mini reto{% endblock %}
+{% block contenido %}
+<header class="intro">
+  <p class="etiqueta">MINI RETO DIARIO · {{ reto.fecha }}</p>
+  <h1>Apoya a {{ estudiante.facultad }}</h1>
+  <p>Responde las 5 preguntas ecológicas de hoy. Cada respuesta correcta suma <strong>2 puntos</strong> para tu facultad.</p>
+</header>
+
+{% if intento %}
+  <section class="panel resultado-reto">
+    <p class="etiqueta">PARTICIPACIÓN REGISTRADA</p>
+    <h2>¡Ya completaste el mini reto de hoy!</h2>
+    <p>Obtuviste <strong>{{ intento.aciertos }} de 5</strong> aciertos y sumaste <strong>{{ '%g'|format(intento.puntos) }} puntos</strong> para {{ estudiante.facultad }}.</p>
+    <p class="nota">Mañana habrá 5 preguntas nuevas para seguir sumando puntos.</p>
+    <a class="boton" href="{{ url_for('campana') }}">Ver comparación entre facultades →</a>
+  </section>
+{% else %}
+  <section class="panel">
+    {% if error %}<p class="aviso error" role="alert">{{ error }}</p>{% endif %}
+    <form class="formulario reto-interactivo" method="post" data-mini-reto>
+      <input type="hidden" name="token_formulario" value="{{ token_formulario }}">
+
+      <div class="avance-reto" data-mini-avance hidden>
+        <div class="mini-reto-barra-texto">
+          <strong data-mini-paso>Pregunta 1 de {{ reto.preguntas|length }}</strong>
+          <span class="etiqueta-tipo" data-mini-puntos>0 pts acumulados</span>
+        </div>
+        <progress value="0" max="{{ reto.preguntas|length }}"></progress>
+      </div>
+
+      {% for pregunta in reto.preguntas %}
+        {% set indice_pregunta = loop.index0 %}
+        <fieldset class="pregunta-reto" data-mini-pregunta data-correcta="{{ pregunta[2] }}">
+          <legend>{{ loop.index }}. {{ pregunta[0] }}</legend>
+          {% for opcion in pregunta[1] %}
+            <label class="opcion" data-opcion-indice="{{ loop.index0 }}">
+              <input type="radio" name="respuesta_{{ indice_pregunta }}" value="{{ loop.index0 }}" required {% if datos.get('respuesta_' ~ indice_pregunta) == (loop.index0|string) %}checked{% endif %}>
+              <span>{{ opcion }}</span>
+            </label>
+          {% endfor %}
+          <p class="mini-reto-feedback" role="status" hidden></p>
+        </fieldset>
+      {% endfor %}
+
+      <div class="cierre-acciones">
+        <button class="boton" type="button" data-mini-siguiente hidden>Siguiente pregunta →</button>
+        <button class="boton" type="submit" data-mini-enviar>Guardar puntos para mi facultad</button>
+        <a class="boton boton-secundario" href="{{ url_for('campana') }}">Volver a Campaña</a>
+      </div>
+    </form>
+  </section>
+{% endif %}
+{% endblock %}

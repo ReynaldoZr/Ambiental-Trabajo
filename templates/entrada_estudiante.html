@@ -4,7 +4,7 @@
 <header class="intro">
   <p class="etiqueta">ESPACIO ESTUDIANTIL</p>
   <h1>Identifícate para participar</h1>
-  <p>Con estos datos podrás responder retos y consultar solamente los reportes que envíes desde este navegador.</p>
+  <p>Con estos datos podrás publicar en Comunidad y consultar solamente los reportes que envíes desde este navegador.</p>
 </header>
 <section class="panel acceso-panel">
   {% if error %}<p class="aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -13,17 +13,25 @@
     <input type="hidden" name="siguiente" value="{{ siguiente }}">
     <label for="nombre">Nombre completo</label>
     <input id="nombre" name="nombre" required minlength="2" maxlength="100" autocomplete="name" value="{{ datos.get('nombre', '') }}">
+    <label for="cif">CIF</label>
+    <input id="cif" name="cif" required minlength="4" maxlength="30" value="{{ datos.get('cif', '') }}" placeholder="Ej. 20240123">
     <label for="facultad">Facultad o unidad académica</label>
     <select id="facultad" name="facultad" required>
-      <option value="">Selecciona tu unidad</option>
+      <option value="">Selecciona tu facultad</option>
       {% for facultad in facultades %}
         <option value="{{ facultad }}" {% if datos.get('facultad') == facultad %}selected{% endif %}>{{ facultad }}</option>
       {% endfor %}
     </select>
     <label for="carrera">Carrera</label>
-    <input id="carrera" name="carrera" required minlength="2" maxlength="100" value="{{ datos.get('carrera', '') }}" placeholder="Ej. Ingeniería Industrial">
+    <select id="carrera" name="carrera" required data-carrera-seleccionada="{{ datos.get('carrera', '') }}">
+      <option value="">Selecciona primero una facultad</option>
+      {% for carrera in carreras_por_facultad.get(datos.get('facultad', ''), ()) %}
+        <option value="{{ carrera }}" {% if datos.get('carrera') == carrera %}selected{% endif %}>{{ carrera }}</option>
+      {% endfor %}
+    </select>
     <p class="nota">No se pide contraseña, correo ni carnet. En esta demostración, los datos son autodeclarados y no verifican identidad. Al usar otro navegador, tendrás que volver a identificarte.</p>
     <button class="boton" type="submit">Entrar al espacio estudiantil</button>
   </form>
 </section>
+<script type="application/json" id="carreras-por-facultad">{{ carreras_por_facultad|tojson }}</script>
 {% endblock %}

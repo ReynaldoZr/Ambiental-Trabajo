@@ -108,6 +108,18 @@ def iniciar_db(app):
             db.execute(
                 "ALTER TABLE publicacion ADD COLUMN es_ejemplo INTEGER NOT NULL DEFAULT 0"
             )
+        if "autor_nombre" not in publicacion_columnas:
+            db.execute(
+                "ALTER TABLE publicacion ADD COLUMN autor_nombre TEXT NOT NULL DEFAULT 'Administración'"
+            )
+        if "estudiante_id" not in publicacion_columnas:
+            db.execute(
+                "ALTER TABLE publicacion ADD COLUMN estudiante_id INTEGER REFERENCES estudiante(id)"
+            )
+        if "estado" not in publicacion_columnas:
+            db.execute(
+                "ALTER TABLE publicacion ADD COLUMN estado TEXT NOT NULL DEFAULT 'Aprobada'"
+            )
         columnas = {fila["name"] for fila in db.execute("PRAGMA table_info(reporte)")}
         if "actualizado" not in columnas:
             db.execute("ALTER TABLE reporte ADD COLUMN actualizado TEXT NOT NULL DEFAULT ''")
@@ -121,4 +133,12 @@ def iniciar_db(app):
             db.execute(
                 "ALTER TABLE participacion_reto ADD COLUMN estudiante_id INTEGER REFERENCES estudiante(id)"
             )
+        estudiante_columnas = {
+            fila["name"] for fila in db.execute("PRAGMA table_info(estudiante)")
+        }
+        if "cif" not in estudiante_columnas:
+            db.execute("ALTER TABLE estudiante ADD COLUMN cif TEXT NOT NULL DEFAULT ''")
+        db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_estudiante_cif ON estudiante(cif) WHERE cif != ''"
+        )
         db.commit()
